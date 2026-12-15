@@ -58,6 +58,9 @@ function spliceQueue(inbox: InboxState, splice: InboxSplice, removedCount: numbe
   return { queues, removed }
 }
 
+// 队列完全由持久化的 splice 折叠而成，重放和 fork 因而重建出相同的队列。
+// 不带 canceled outcome 的删除表示一次领取：消息离开队列、进入 claim，直到 step/start 确认它已被某一步取走。
+// 若回合在开步前就结束，turn/end 会丢弃这份领取；被中断的回合则把它留作 interrupted，供恢复时放回队列。
 function foldInboxSplice(state: InboxProjectionState, event: SessionEvent<'agent/inbox/spliced'>): InboxProjectionState {
   const { data: splice, seq } = event
   try {
@@ -136,6 +139,7 @@ export const inboxProjectionDefinition = {
  * @param dispatch - agent-scoped notifications for Inbox lifecycle events.
  */
 export class ReactLoopInbox implements InboxContract {
+  // clear() 会连尚未开步的领取一起丢弃；turn 退出时据此决定是否把领取放回队列。
   /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
   private claimDiscarded = false
 
@@ -199,6 +203,8 @@ export class ReactLoopInbox implements InboxContract {
    * @returns next-step input followed by the queued turn, when requested.
    */
   claim(target: InboxTarget, turn: number): UserMessage[] {
+    // 先整批取走 next-step 输入，需要开新回合时再取 next-turn 队首的一条。
+    // 两次都是不带 outcome 的移除，所以投影会把它们记为待结算的领取，而不是取消。
     this.claimDiscarded = false
     const claimed = this.mutate('next-step', 0, this.nextStep.length, [], false)
     if (target === 'next-turn') claimed.push(...this.mutate('next-turn', 0, 1, [], false))
@@ -297,6 +303,7 @@ export class ReactLoopInbox implements InboxContract {
       inbox.length - actualStart,
     )
     if (actualDeleteCount === 0 && inserted.length === 0) return []
+    // 只有显式删除才标成 canceled；领取造成的移除不带 outcome，投影据此区分丢弃和待结算。
     const outcome = discardRemoved && actualDeleteCount > 0 ? 'canceled' as const : undefined
     const splice: InboxSplice = {
       target,
@@ -306,6 +313,7 @@ export class ReactLoopInbox implements InboxContract {
       ...(outcome === undefined ? {} : { outcome }),
     }
     const { removed } = spliceQueue(queues, splice, actualDeleteCount)
+    // 先落盘，再发通知；追加失败时订阅者不会看到未写入会话的变化。
     const event = this.session.append('agent/inbox/spliced', splice)
     if (discardRemoved) {
       for (const message of removed) this.dispatch.emit('agent/inbox/discarded', { message })

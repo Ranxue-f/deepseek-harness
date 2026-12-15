@@ -35,6 +35,7 @@ function eventsNewestFirst(session: Session): readonly SessionEvent[] {
 
 /** Tracks the last retained runtime-context snapshot without owning its commit. */
 export class RuntimeContextProjection {
+  // 这里只记录已经提交、且仍在当前 surface 上的快照；project() 只提出候选，不改变这份状态。
   /** `undefined` means no snapshot ever existed; `null` means none is retained. */
   private retained: { seq: SessionSeq; sections: readonly ContextSnapshotSection[] | undefined } | null | undefined
 
@@ -74,6 +75,8 @@ export class RuntimeContextProjection {
    * @returns a candidate user message, or `undefined` when no update is needed.
    */
   project(sections: readonly ContextSnapshotSection[]): UserMessage | undefined {
+    // 比较的是结构化区段，不是渲染后的提醒文本：提醒的措辞可以变，
+    // 只要区段名称和原文相同，就不必再打扰模型。
     const previous = this.retained?.sections
     if (this.retained === undefined && sections.length === 0) return
     if (previous !== undefined && deepEqualJson(previous, sections)) return

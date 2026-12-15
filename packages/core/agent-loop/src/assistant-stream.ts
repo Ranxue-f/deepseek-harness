@@ -17,6 +17,8 @@ import type { SessionEventMap, SessionId, SessionSeq } from '@deepseek-ai/dsh-se
 
 /** Folds one model attempt into one compact stream plus ordered transient frames. */
 export class AssistantStreamAttempt {
+  // chunk 帧随模型输出立即发出；结束帧要等对应的持久化事件提交后才发。
+  // 一次已启动的尝试只收尾一次（settle 或 abandon），因此订阅者只会看到一个 end。
   private readonly accumulator = new AssistantStreamAccumulator()
   private readonly assembler = new BlockAssembler()
   private index = 0
@@ -59,6 +61,7 @@ export class AssistantStreamAttempt {
 
   /** Snapshot one chunk once, then feed durable compaction, assembly, and live publication. */
   push(chunk: StreamChunk): void {
+    // 同一个分片同时交给持久化累积器、消息拼装器和实时帧，三处看到的顺序保持一致。
     const timed = this.accumulator.push({ time: Date.now(), chunk })
     this.assembler.push(timed.chunk)
     this.emit({
@@ -80,6 +83,7 @@ export class AssistantStreamAttempt {
     eventType: 'assistant/message' | 'assistant/attempt',
     append: () => SessionSeq,
   ): void {
+    // 先提交持久化事件，再发 end；提交失败就改按 abandon 收尾，不能让订阅者以为模型结果已经保存。
     let seq: SessionSeq
     try {
       seq = append()

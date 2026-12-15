@@ -78,6 +78,8 @@ class FactoryOwnership {
   }
 
   async dispose(): Promise<void> {
+    // 先拒绝新的创建，再同时等待两类工作结束：已发布 Agent 的销毁和在途的创建/恢复。
+    // 全部落定后才汇总报错，避免某一项失败让其他清理来不及执行。
     this.accepting = false
     this.teardown.abort(new Error('agent loop is not active'))
     const settlements = await Promise.allSettled([
@@ -257,6 +259,8 @@ export class AgentLoop extends Service {
     let publication: ReturnType<typeof Promise.withResolvers<void>> | undefined
     let ready = false
     const machineReady = Promise.withResolvers<void>()
+    // 关闭顺序不能交换：先停下驱动并排空，再拆作用域、关闭会话写入路径，最后才从注册表移除。
+    // 反过来做，仍在执行的工作就可能向已经关闭的会话写事件。
     // Reverse teardown, memoized so every racing owner awaits one quiescence:
     // stop the machine, unwind the scope, drain and close the session's write
     // path, leave the registries, release bookkeeping.
@@ -389,6 +393,9 @@ export class AgentLoop extends Service {
       assertLive()
 
       return await agent.runMaintenance(async () => {
+        // 整个初始化占用维护阶段：这期间入队的输入只会等待，不会被新驱动提前领取。
+        // 顺序是先把构造历史落盘，再公布会话、恢复中断的领取、执行并提交 setup、
+        // 注册 Agent 并发出 agent/created；只有全部成功后才放开队列。
         publication = Promise.withResolvers<void>()
         try {
           assertLive()

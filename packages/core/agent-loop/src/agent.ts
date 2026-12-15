@@ -112,6 +112,7 @@ export class ReactLoopAgent implements Agent {
   readonly model: AgentModel
   readonly inbox: ReactLoopInbox
   private phase: Phase
+  // phase 同一时间只属于一个持有者，activityDone 指向它的完成承诺；持有者更替时两者一起更新。
   private activityDone: Promise<void> = Promise.resolve()
 
   /** The agent-scoped registration boundary; the lifecycle owner unwinds it after the driver exits. */
@@ -168,6 +169,7 @@ export class ReactLoopAgent implements Agent {
   send(message: UserMessage, target: InboxTarget, wakeup: boolean): void {
     // Waking input cannot join an aborted activity, so it starts the next turn.
     // Captured before the insertion so a reentrant cancel from a splice observer cannot reclassify it.
+    // 当前回合已经中止，这条输入不能再作为它的下一步输入；排进 next-turn，留给下一次驱动开新回合时处理。
     const wakingAfterAbort = wakeup && this.phase.kind !== 'idle' && this.phase.abort.signal.aborted
     const resolvedTarget = wakingAfterAbort ? 'next-turn' : target
     this.inbox.splice(resolvedTarget, Infinity, 0, [message])
@@ -188,6 +190,7 @@ export class ReactLoopAgent implements Agent {
 
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
     try {
+      // 清空队列本身要写会话；即使这次写入失败，下面也要继续中止已经接纳的工作。
       if (!options.keepInbox) this.inbox.clear()
     } finally {
       // Queue persistence must not prevent cancellation of admitted work.
@@ -232,6 +235,8 @@ export class ReactLoopAgent implements Agent {
   private wakeDriver(wakeAfterAbort = false): void {
     if (this.lifetimeSignal.aborted) return
     if (this.phase.kind !== 'idle') {
+      // 正在运行的驱动会自己回来领取队列；维护任务和中止后的驱动却不会再领取，
+      // 所以把这次唤醒暂存在 phase 上，等当前活动结束后再开新驱动。销毁时不存，关闭不会因此多跑一回合。
       // Maintenance and aborted drivers cannot deliver the wake: latch it for
       // replay at convergence. Live drivers claim queued work themselves;
       // disposal never latches, so teardown waits on no model turn.
@@ -254,6 +259,8 @@ export class ReactLoopAgent implements Agent {
   }
 
   async whenIdle(): Promise<void> {
+    // 等待期间可能有新驱动或维护任务接手并换掉 activityDone；
+    // 只有醒来后发现承诺仍是刚才那一个，才说明等待期间没有后来者接手。
     let activity: Promise<void>
     do {
       await (activity = this.activityDone)
@@ -311,6 +318,7 @@ export class ReactLoopAgent implements Agent {
     return { ...decision, assembly, selection, toolStep }
   }
 
+  // 每次调用开一个新回合；正常结束后若队列里还有输入就返回 true，由同一个驱动继续开下一回合。
   /** Open one turn before claiming its first proposed step. */
   private async turn(): Promise<boolean> {
     if (this.phase.kind !== 'running') {
@@ -332,6 +340,8 @@ export class ReactLoopAgent implements Agent {
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1
+        // 第一步同时领取 next-step 输入和一条 next-turn 提示；后续步骤只领取 next-step，
+        // 避免把排给后续回合的提示提前带进当前回合。
         const decision = await this.preStep(target, { turn, step })
         if (decision.kind === 'reject') {
           turnEnds = { kind: 'blocked' }
@@ -427,6 +437,8 @@ export class ReactLoopAgent implements Agent {
     signal.throwIfAborted()
 
     const { assembly } = decision
+    // 每轮循环是一次完整的模型尝试。重试只重新解析请求并发送，
+    // 不重新领取用户输入，也不再次执行 agent/pre-step；原始组装沿用本次步进的结果，运行时上下文按尝试刷新。
     let firstAttempt = true
     while (true) {
       const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, signal)
@@ -482,6 +494,8 @@ export class ReactLoopAgent implements Agent {
         if (!started) throw error
         try {
           if (signal.aborted) {
+            // 取消不能抹掉已经交给用户的内容：保留已交付前缀为 interrupted 消息，
+            // 下一次请求才包含用户实际看到的部分；没有任何内容时才只记一次未完成的尝试。
             const content = live.interruptedBlocks()
             if (content.length > 0) {
               live.settle('assistant/message', () => this.session.append('assistant/message', {
@@ -614,6 +628,7 @@ export class ReactLoopAgent implements Agent {
       () => Promise.resolve(seedConfig),
     )
     signal.throwIfAborted()
+    // 模型路由在步进准备时已经固定；插件可以调整采样等控制项，但不能在这里改 provider、model 或推理强度。
     if (proposedConfig.provider !== selection.provider || proposedConfig.model !== selection.model) {
       throw new Error(`agent "${this.id}": agent/request proposed "${proposedConfig.provider}/${proposedConfig.model}" after step preparation fixed "${selection.provider}/${selection.model}"; use agent.model.select() before step preparation`)
     }
@@ -644,6 +659,8 @@ export class ReactLoopAgent implements Agent {
     signal: AbortSignal,
   ): GenerateOptions {
     const { session } = this
+    // 只有第一次请求、配置或工具变化、或开始新的请求系列时才写 request/header；
+    // 未变化的步骤和重试不重复记录，后续请求沿用最近一份请求头。
     const surfaceGeneration = session.surface.contentGeneration
     const header = canonicalHeader({
       config,
@@ -705,6 +722,8 @@ export class ReactLoopAgent implements Agent {
     }
     signal.throwIfAborted()
 
+    // 请求在发送前必须固定：请求头和消息深度冻结，工具列表沿用本次步进的捕获，历史取自此刻的会话。
+    // signal 本身不冻结，取消仍要能中断这次请求。
     // canonicalHeader is shallow; append logs a detached snapshot, not these local values.
     deepFreeze(header)
     const boundaryMessages = session.deriveMessages()
