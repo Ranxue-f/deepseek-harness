@@ -1,4 +1,4 @@
-/** Object facade over logged native operations; its caller owns evaluator persistence. */
+/** 面向已记录原生操作的对象门面；求值器及其持久化由调用方负责。 */
 import type { z } from 'zod'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { ActionNamesResult, ActionResult, ActionSchemaResult, AppResult, AppsResult, CapabilitiesResult, HoverResult, MouseMoveTargets, NativeAppsResult, Request, ShowResult, StateResult, WindowsResult } from './protocol.ts'
@@ -13,7 +13,7 @@ function requestIssueMessage(issues: readonly z.core.$ZodIssue[], parent: readon
       return [...new Set(issue.errors.filter(branch => branch.length === fewest)
         .map(branch => requestIssueMessage(branch, path)))].join(' or ')
     }
-    // The facade supplies the method and wrapper; failures belong to params.
+    // 方法和外层包装由门面提供，这里报出的错误都属于参数。
     const fields = path.slice(1)
     if (issue.code === 'unrecognized_keys') {
       return `${issue.keys.map(key => [...fields, key].join('.')).join(', ')}: not accepted for these arguments`
@@ -27,7 +27,7 @@ function validatedCall(dispatch: CuaDispatch) {
     const request = Request.safeParse({ method, params })
     if (!request.success) throw new Error(`${method} ${requestIssueMessage(request.error.issues)}`)
     if (options) {
-      // The facade owns the target and coordinates. The Host validates additional options against its provider schema.
+      // 目标对象和坐标由门面负责；额外选项由 Host 按提供方的 schema 校验。
       const extra = Object.entries(options).filter(([key, value]) =>
         value !== undefined && !MouseMoveTargets.some(target => Object.hasOwn(target.shape, key)))
       Object.assign(request.data.params, Object.fromEntries(extra))
@@ -37,9 +37,9 @@ function validatedCall(dispatch: CuaDispatch) {
 }
 
 /**
- * Create app/window objects using the caller's authorized program dispatcher.
- * @param dispatch - Current tool authority; screenshots resolve to program Images and rejections propagate without retries.
- * @returns Objects independent of variable storage and evaluator lifecycle.
+ * 使用调用方已授权的程序分派器创建应用和窗口对象。
+ * @param dispatch - 当前工具权限；截图解析为程序中的 Image，拒绝会直接传播而不重试。
+ * @returns 与变量存储和求值器生命周期无关的对象。
  */
 export function createCuaApi(dispatch: CuaDispatch): CuaApi {
   const call = validatedCall(dispatch)

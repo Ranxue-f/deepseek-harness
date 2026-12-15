@@ -1,4 +1,4 @@
-/** Profile-scoped application consent over the existing domain storage service. */
+/** 基于现有域存储服务的 profile 级应用授权。 */
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -37,19 +37,19 @@ const state = z.object({
     }
   }
 })
-/** One application's grants and revocation generations. */
+/** 单个应用的授权记录与撤销代次。 */
 export type ApplicationPermission = z.infer<typeof application>
-/** Validated authoritative state; an empty migrated store never reimports legacy grants. */
+/** 已校验的权威状态；已迁移的空存储不会重新导入旧版授权。 */
 export type PermissionState = z.infer<typeof state>
-/** One locked storage operation, with writes resolving only after durability. */
+/** 一次加锁的存储操作；写入只在落盘后完成。 */
 export interface PermissionTransaction {
   state: PermissionState
   save: (next: PermissionState) => Promise<void>
 }
 
 /**
- * Open fresh domain state under a profile lock for every decision and native operation.
- * Without a profile, only process-local session decisions are writable. A profile requires domain storage.
+ * 每次授权决定和原生操作都在 profile 锁下打开最新域状态。
+ * 没有 profile 时只能写进程内的会话决定；有 profile 时必须有域存储。
  */
 export class CuaPermissionStore {
   private readonly directory: string | undefined
@@ -57,22 +57,22 @@ export class CuaPermissionStore {
   private readonly pending = new Set<Promise<unknown>>()
   private tail: Promise<void> = Promise.resolve()
   /**
-   * @param ctx Provider context with optional profile and domain storage services.
-   * @param legacy Grants imported on the first access to this profile's store.
-   * @param waitMs Existing operation budget, also bounding profile-lock contention.
+   * @param ctx 提供方上下文，可能带有 profile 和域存储服务。
+   * @param legacy 首次访问该 profile 存储时导入的旧版授权。
+   * @param waitMs 现有操作的时间预算，也限制等待 profile 锁的时间。
    */
   constructor(private readonly ctx: Context, private readonly legacy: readonly CuaApplicationGrant[], private readonly waitMs: number) {
     this.directory = ctx.get('profileContext')?.dir
     this.memory = this.importLegacy()
   }
-  /** Whether this composition can retain application and session grants across restarts. */
+  /** 当前组合能否在重启后保留应用和会话授权。 */
   get persistent(): boolean { return this.directory !== undefined && this.ctx.get('storageDomain') !== undefined }
 
   /**
-   * Serialize a read, write, or authorized dispatch against all other users of this profile.
-   * @param signal Cancellation while waiting; admitted operations own their cancellation.
-   * @param operation Work using fresh state. Native dispatch uses its separate application lease.
-   * @returns The operation's result after its domain handle has closed.
+   * 让一次读取、写入或授权分派与该 profile 的其他使用者串行执行。
+   * @param signal 等待期间的取消信号；已接纳的操作自行负责各自的取消。
+   * @param operation 使用最新状态执行的工作。原生分派使用单独的应用租约。
+   * @returns 域句柄关闭之后的操作结果。
    */
   withState<T>(signal: AbortSignal, operation: (transaction: PermissionTransaction) => T | Promise<T>): Promise<T> {
     const pending = this.operate(signal, operation)
@@ -81,11 +81,11 @@ export class CuaPermissionStore {
     return pending
   }
   /**
-   * Coordinate native dispatch and persistent-denial revocation without blocking other applications.
-   * @param id Validated native application identity.
-   * @param signal Cancellation while waiting for admission.
-   * @param operation Authorized dispatch or persistent-denial commit, after checking fresh state separately.
-   * @returns Result after releasing the application lease.
+   * 协调原生分派与永久拒绝的撤销，不阻塞其他应用。
+   * @param id 已校验的原生应用身份。
+   * @param signal 等待准入期间的取消信号。
+   * @param operation 已授权的分派或永久拒绝提交，调用前已单独检查最新状态。
+   * @returns 释放应用租约之后的结果。
    */
   withApplication<T>(id: CuaApplicationId, signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
     const pending = (async () => {
@@ -99,7 +99,7 @@ export class CuaPermissionStore {
     return pending
   }
 
-  /** Join accepted operations before withdrawing this provider. */
+  /** 撤销提供方之前，等待已接纳的操作全部结束。 */
   async drain(): Promise<void> { await Promise.allSettled(this.pending) }
 
   private async operate<T>(signal: AbortSignal, operation: (transaction: PermissionTransaction) => T | Promise<T>): Promise<T> {

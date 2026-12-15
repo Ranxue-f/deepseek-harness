@@ -1,4 +1,4 @@
-/** Agent-scoped JSONL requests over a connection to the shared native helper. */
+/** 每个 Agent 通过独立连接与共享原生 helper 交换 JSONL 请求。 */
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -31,29 +31,26 @@ const Prepare = z.object({
 const WireReply = z.union([Reply, ScreenshotDiagnostic.extend({ type: z.literal('diagnostic') }), Prepare])
 
 /**
- * What the helper adds to a request when it is about to act: `pointer` is the position, in the window that the request
- * names, and the gesture there. It is absent when the request names no window, acts at no position, or acts outside the
- * window.
+ * helper 在即将执行前补充给请求的信息：`pointer` 是请求所指窗口内的位置和对应手势。
+ * 请求没有指定窗口、不在某个位置操作，或在窗口外操作时，该字段不存在。
  */
 export type NativePrepare = Pick<z.infer<typeof Prepare>, 'pointer'>
 /**
- * Receives the `prepare` frame that the helper sends once one request has passed its checks and is about to act. A
- * helper that waits acts after the returned promise settles, or after its own bound on the wait: if the request is
- * still active when the promise settles, the client tells the helper to dispatch. The observer reports its own failures.
+ * 接收 helper 在请求通过检查、即将执行时发出的 `prepare` 帧。会等待的 helper 在返回的 Promise 完成后执行，
+ * 或等到自己的等待上限：Promise 完成时请求仍有效，客户端就通知 helper 发送。观察者需自行报告失败。
  */
 export type NativePrepareObserver = (prepare: NativePrepare) => Promise<void>
 
 /**
- * Native refusal, transport failure, or host-side CUA refusal with a stable machine-readable code.
- * The helper supplies its own codes, such as `APP_ACCESS_DENIED` or `STALE_SNAPSHOT`, so consumers
- * tolerate unknown codes; the host adds `NATIVE_*` transport codes, application-access codes,
- * and `MODEL_DOES_NOT_SUPPORT_IMAGES` for a screenshot requested by a model without image input.
+ * 原生拒绝、传输失败或 Host 侧 CUA 拒绝，带稳定的机器可读错误码。
+ * helper 使用自己的错误码（如 `APP_ACCESS_DENIED`、`STALE_SNAPSHOT`），因此消费方要能容忍未知错误码；
+ * Host 还会补充 `NATIVE_*` 传输错误、应用访问错误，以及模型不支持图片输入时的 `MODEL_DOES_NOT_SUPPORT_IMAGES`。
  */
 export class NativeError extends HarnessError {
   /**
-   * @param code - Native error code or a host-owned code.
-   * @param message - Actionable diagnostic, without its code prefix.
-   * @param options - Original failure when available.
+   * @param code - 原生错误码或 Host 自己的错误码。
+   * @param message - 可据以处理的诊断信息，不带错误码前缀。
+   * @param options - 可选的原始失败。
    */
   constructor(code: string, message: string, options?: ErrorOptions) {
     super(`${code}: ${message}`, code, options)
@@ -65,7 +62,7 @@ function connectionFailure(code: string, message: string, cause: unknown): Nativ
   return cause instanceof NativeError ? cause : new NativeError(code, message, { cause })
 }
 
-/** Preserve the original failure together with any distinct cleanup failure. */
+/** 保留原始失败，并同时带上不同的清理失败。 */
 function combineFailures(original: unknown, cleanup: unknown): unknown {
   if (original === cleanup) return original
   if (original instanceof AggregateError && original.errors.includes(cleanup)) return original
@@ -73,7 +70,7 @@ function combineFailures(original: unknown, cleanup: unknown): unknown {
   return new AggregateError([original, cleanup], `Native operation and cleanup failed.\nOperation: ${String(original)}\nCleanup: ${String(cleanup)}`, { cause: original })
 }
 
-/** Resolved helper executable and bounded process/response configuration. */
+/** 已确定的 helper 可执行文件，以及带上限的进程和回复配置。 */
 export interface NativeClientConfig {
   helperPath: string
   cwd: string
@@ -88,27 +85,27 @@ export interface NativeClientConfig {
   maxClickHoldMs: number
 }
 
-/** One Agent's ordered connection to native operations and cleanup acknowledgement. */
+/** 单个 Agent 到原生操作的有序连接，以及清理确认。 */
 export interface NativeChannel {
   readonly stdin: Writable
   readonly stdout: Readable
   readonly done: Promise<void>
-  /** Stop writes and release this connection's native state. */
+  /** 停止写入并释放该连接的原生状态。 */
   close(): void
-  /** @returns Completion after the connection and its owned startup processes close. */
+  /** @returns 连接及其拥有的启动进程都关闭后完成。 */
   waitForClose(): Promise<void>
 }
 /**
- * Open the platform connection with the configured resource bounds.
- * @param owner - Managed subprocess provider for startup and cleanup.
- * @param config - Executable, operation limits, and deadlines.
- * @returns Agent-owned native byte stream and its cleanup acknowledgement.
+ * 按配置的资源上限打开平台连接。
+ * @param owner - 用于启动和清理的受管子进程提供方。
+ * @param config - 可执行文件、操作限制和截止时间。
+ * @returns 归 Agent 所有的原生字节流及其清理确认。
  */
 export type NativeChannelFactory = (
   owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig,
 ) => NativeChannel
 
-/** One Agent owns this connection and its native handles; other Agents use independent connections. */
+/** 一个 Agent 拥有这条连接及其原生句柄；其他 Agent 使用各自独立的连接。 */
 export class NativeClient {
   private readonly handle: NativeChannel
   private readonly config: NativeClientConfig
@@ -134,10 +131,10 @@ export class NativeClient {
   } | undefined
 
   /**
-   * @param owner - Managed subprocess provider.
-   * @param config - Executable, transport bounds and deadlines.
-   * @param createChannel - Platform-owned connection and process lifecycle.
-   * @param reportDiagnostic - Optional Host diagnostic sink; never receives captured content.
+   * @param owner - 受管的子进程提供方。
+   * @param config - 可执行文件、传输限制和截止时间。
+   * @param createChannel - 平台负责的连接与进程生命周期。
+   * @param reportDiagnostic - 可选的 Host 诊断输出；不会收到截取到的内容。
    */
   constructor(owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }, config: NativeClientConfig, createChannel: NativeChannelFactory,
     private readonly reportDiagnostic?: (message: string) => void) {
@@ -155,15 +152,13 @@ export class NativeClient {
   }
 
   /**
-   * Send one operation after any active native cleanup acknowledges completion.
-   * Native refusals preserve this connection; transport failures invalidate its handles.
-   * @param method - Helper operation name.
-   * @param params - JSON operation parameters.
-   * @param signal - Cancellation stops this request; the connection survives when native cleanup acknowledges it.
-   * @param callId - Logged tool invocation ID, when this request belongs to a tool execution.
-   * @param observePrepare - Optional observer of the `prepare` frame of this request. The helper sends that frame only
-   *   to a request that passes an observer.
-   * @returns The validated helper result, after failure cleanup when needed.
+   * 等当前原生清理确认完成后发送一次操作。原生拒绝保留连接；传输失败会让句柄失效。
+   * @param method - helper 操作名。
+   * @param params - JSON 操作参数。
+   * @param signal - 取消会停止本次请求；原生清理确认后连接仍可继续使用。
+   * @param callId - 已记录的工具调用 ID（请求属于某次工具执行时提供）。
+   * @param observePrepare - 可选的 `prepare` 帧观察者；只有提供观察者时 helper 才发送该帧。
+   * @returns 校验后的 helper 结果；需要时已先完成失败清理。
    */
   async request(method: string, params: Record<string, JsonValue>, signal: AbortSignal,
     callId?: ToolExecution['callId'], observePrepare?: NativePrepareObserver): Promise<JsonValue> {

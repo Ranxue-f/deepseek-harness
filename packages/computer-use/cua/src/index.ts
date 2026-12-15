@@ -1,4 +1,4 @@
-/** Shared CUA tool execution, application consent, and object-runtime integration. */
+/** 共享的 CUA 工具执行、应用授权和对象运行时集成。 */
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
 import { tmpdir } from 'node:os'
@@ -40,73 +40,73 @@ export type { CuaPrograms } from './tool-registration.ts'
 // 平台提供方（macOS、Windows）会用 CuaConfigFields 扩展自己的配置，所以这里的字段是两层共用的部分。
 // 超时和大小上限不是调优参数：原生 helper 是独立进程，请求丢失、返回过大或系统调用不返回时，
 // 共享层必须能及时取消、拒绝或断开，而不能一直等下去。权限和程序设置则决定哪些能力进入模型上下文。
-/** Native executable and per-operation resource bounds. */
+/** 原生可执行文件与单次操作的资源上限。 */
 export interface CuaConfig {
-  /** Override the profile preference. Without either setting, explicit system input is blocked. */
+  /** 覆盖 profile 中的输入偏好；两处都没有设置时，显式系统输入默认被禁止。 */
   blockSystemInput?: boolean | undefined
-  /** Ask once per live Session before explicitly requested system keyboard or mouse input. */
+  /** 在某个活动 Session 中显式请求系统键盘或鼠标之前，是否每次先询问用户。 */
   requireSystemInputApproval: boolean
   /**
-   * Preset receiving raw cua; every other Agent, with or without a preset, receives cua_run_code while its
-   * program services are available. False registers raw cua globally.
+   * 可获得原始 `cua` 工具的 preset；其他 Agent（无论是否有 preset）在程序服务可用时获得 `cua_run_code`。
+   * 设为 false 时向所有 Agent 全局注册原始 `cua` 工具。
    */
   agentPreset: string | false
   /**
-   * While this provider runs and a skill registry is mounted, register the `computer-use` skill. Off by default. No
-   * settings form shows the field; a Cordis configuration file sets it, and a change reloads the provider.
+   * 提供方运行且挂载了技能注册表时，是否注册 `computer-use` skill，默认关闭。
+   * 设置页不显示此字段；它由 Cordis 配置文件设置，修改后重新加载提供方。
    */
   offerSkill: boolean
-  /** Dedicated persistent program limits, independent of the profile's PTC runtime. */
+  /** 独立的持久程序限制，不使用 profile 本身的 PTC 运行时配置。 */
   standaloneRunCode: CuaStandaloneRunCodeConfig
   /**
-   * Fixed request-image target for screenshots. Omission resolves the target from the Agent's model
-   * route and refuses capture when that route declares no image input.
+   * 截图固定使用的请求图片目标。省略时按 Agent 当前模型路由解析；
+   * 如果该路由没有声明图片输入，则拒绝截图。
    */
   screenshotTarget?: CuaScreenshotTargetConfig | undefined
-  /** Legacy grants imported once into profile-scoped storage; later edits are ignored. */
+  /** 旧版应用授权，仅在首次访问时导入 profile 存储，之后的修改会被忽略。 */
   allowedApps: Array<Omit<CuaApplicationGrant, 'id'> & {
-    /** Unbranded digest at the profile configuration boundary; admitted by the Config schema. */
+    /** profile 配置边界上的未加类型标识摘要，由 Config schema 接纳。 */
     id: string
   }>
-  /** Absolute executable inside the signed macOS helper .app; omission prepares the package-owned application. */
+  /** 已签名 macOS helper `.app` 内的可执行文件绝对路径；省略时准备包内自带的应用程序。 */
   helperPath?: string
-  /** Maximum time in milliseconds for native component preparation. */
+  /** 准备原生组件的最大时间，单位毫秒。 */
   buildTimeoutMs: number
-  /** Deadline for one native operation, including capture and AX traversal. */
+  /** 单次原生操作的截止时间，包含截图和辅助功能树遍历，单位毫秒。 */
   timeoutMs: number
-  /** Maximum time to connect to or start the shared native helper. */
+  /** 连接或启动共享原生 helper 的最大等待时间，单位毫秒。 */
   connectTimeoutMs: number
-  /** Screenshot deadline including time queued behind other native operations. */
+  /** 截图截止时间，包含在其它原生操作后面排队的时间，单位毫秒。 */
   screenshotTimeoutMs: number
-  /** Deadline for each individual Accessibility system call. */
+  /** 单次辅助功能系统调用的截止时间，单位毫秒。 */
   axTimeoutMs: number
-  /** Maximum bytes retained for one helper response frame. */
+  /** 单帧 helper 回复允许保留的最大字节数。 */
   maxResponseBytes: number
-  /** Maximum matches when a search query is provided. */
+  /** 提供搜索词时允许返回的最大匹配数。 */
   maxAppMatches: number
-  /** Provider-specific clipboard byte limit for paste. */
+  /** 提供方执行粘贴时使用的剪贴板字节上限。 */
   maxClipboardBytes: number
-  /** Provider-specific paste wait budget in milliseconds. */
+  /** 提供方等待粘贴内容就绪的时间预算，单位毫秒。 */
   pasteReadTimeoutMs: number
-  /** Maximum UTF-8 bytes admitted for one helper request frame. */
+  /** 单帧 helper 请求允许提交的最大 UTF-8 字节数。 */
   maxRequestBytes: number
-  /** Duration in milliseconds of one same-window drag. */
+  /** 同一窗口内一次拖拽的持续时间，单位毫秒。 */
   dragDurationMs: number
-  /** Maximum explicitly requested mouse-button hold in milliseconds; zero allows immediate release only. */
+  /** 显式要求按住鼠标键的最长时间，单位毫秒；为 0 时只能立即松开。 */
   maxClickHoldMs: number
-  /** Number of movement segments dispatched during a drag. */
+  /** 一次拖拽期间分派多少段移动。 */
   dragSteps: number
-  /** Delay in milliseconds after each Unicode key-down or key-up event. */
+  /** 每个 Unicode 按键按下或抬起事件之后的间隔，单位毫秒。 */
   textEventIntervalMs: number
-  /** Native connection cleanup, socket-write and launcher termination budget in milliseconds. */
+  /** 原生连接清理、套接字写入和启动器终止的时间预算，单位毫秒。 */
   graceMs: number
-  /** Default node limit when an accessibility read omits maxElements. */
+  /** 读取辅助功能树未指定 maxElements 时使用的节点上限。 */
   maxElements: number
-  /** Default depth limit when an accessibility read omits maxDepth. */
+  /** 读取辅助功能树未指定 maxDepth 时使用的深度上限。 */
   maxDepth: number
 }
 
-/** Validate shared configuration for native providers. */
+/** 校验原生提供方共用的配置。 */
 export const CuaConfig = Schema.object(CuaConfigFields) satisfies Schema<Record<string, unknown>, CuaConfig>
 
 
@@ -118,11 +118,11 @@ function executionAgent(execution: Readonly<ToolExecution>): Agent {
 }
 
 /**
- * Describe one request issue for the model. A union that no accepted form matches lists each form's own
- * issues, so the model learns which field to add or remove, such as a missing `params.y`.
- * @param issue - one issue from parsing the request.
- * @param base - path of the value the issue belongs to.
- * @returns a single-line violation naming the field and the reason.
+ * 向模型描述一条请求参数问题。当联合类型匹配不上任何形态时，列出每种形态自己的问题，
+ * 让模型知道应补上还是去掉哪个字段，例如缺少 `params.y`。
+ * @param issue - 解析请求时得到的一条问题。
+ * @param base - 该问题所属值的路径。
+ * @returns 一行说明，包含字段名和原因。
  */
 function requestViolation(issue: z.core.$ZodIssue, base: readonly PropertyKey[] = []): string {
   // 请求按 method 分成多种参数形态，Zod 只会报告“都不匹配”。这里把每种形态的字段错误
@@ -134,7 +134,7 @@ function requestViolation(issue: z.core.$ZodIssue, base: readonly PropertyKey[] 
   return `${field}: matches none of the accepted forms: ${forms.join(' or ')}`
 }
 
-/** Parse the tool request; refinements the parameter schema cannot express fail as argument errors. */
+/** 解析工具请求；参数 schema 无法表达的附加校验也按参数错误处理。 */
 function parseRequest<T>(schema: z.ZodType<T>, args: unknown): T {
   // 解析失败属于模型传参错误，抛 ToolArgsError 而不是普通异常：
   // 工具注册表会把它作为参数问题反馈给模型，不会当成宿主或原生程序故障。
@@ -143,8 +143,8 @@ function parseRequest<T>(schema: z.ZodType<T>, args: unknown): T {
   return parsed.data
 }
 
-/** Native cancellation after the caller cancelled keeps its diagnostic; the tool registry records it as `ABORTED`. */
-/** The key or text that a keyboard operation is about to send, as the operation named it. */
+/** 调用方取消后收到的原生取消保留其诊断信息；工具注册表会把它记录为 `ABORTED`。 */
+/** 键盘操作即将发送的按键或文本，与操作参数中声明的保持一致。 */
 function keyboardInput(method: CuaOperation['method'], params: CuaOperation['params']): CuaOperationInput | undefined {
   // 供 cua/operation-prepare 的事件监听者预览“即将发送什么输入”。这里只从已经通过校验的参数中
   // 取出键盘内容，不重新解释平台快捷键，也不把原生请求里的附加参数传给监听者。
@@ -173,14 +173,14 @@ interface CuaExecution extends ToolExecution {
 }
 
 const nativeDiscoveryRows = z.array(z.record(z.string(), z.json()))
-/** The reply of `activate` or `show`, with the window that the provider brought to the foreground or restored. */
+/** `activate` 或 `show` 的回复，附带提供方带到前台或恢复的窗口。 */
 const ReportedWindow = z.object({ windowId: z.string().min(1).nullish() }).catchall(z.json())
-/** Operations that accept the system-input option and so report an input route. */
+/** 接受系统输入选项、因而会报告输入路径的操作。 */
 const routedInputMethods: ReadonlySet<string> = new Set(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
 
 type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
 
-/** Native values stay available to programs; only metadata and the stored image enter model content. */
+/** 原生返回值仍可供程序使用；进入模型内容的只有元数据和已存储的图片。 */
 function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
   // 普通操作的结果原样序列化成文本。截图不同：base64 字节不能塞进模型文本，
   // 所以只把窗口、尺寸等元数据留作文本，像素数据通过附件引用变成真正的图片块。
@@ -189,7 +189,7 @@ function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
   return [{ type: 'text', text: JSON.stringify(metadata) }, { type: 'image', attachment }]
 }
 
-/** Resolve the attachment store and the request-image target before requesting a screenshot. */
+/** 在请求截图之前先解析附件存储和图片的请求目标。 */
 async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>, configured: CuaScreenshotTargetConfig | undefined) {
   // 先确定图片交给谁，再去调用原生截图。附件存储必须存在；目标可以是配置写死的，
   // 也可以按当前模型的请求头解析。走模型路由时还要确认模型声明了图片输入，
@@ -215,7 +215,7 @@ async function screenshotStore(ctx: Context, execution: Readonly<CuaExecution>, 
   return { attachments, target: (image: ImageAttachmentRef) => llm.imageRequestTarget(provider, model, image) }
 }
 
-/** Window read on a session's authorized native connection. */
+/** 在会话已授权的原生连接上执行一次窗口读取。 */
 export interface CuaWindowRead {
   agent: Agent
   client: NativeClient
@@ -227,45 +227,45 @@ export interface CuaWindowRead {
 // 平台提供方交给共享层的全部东西都集中在这个接口里，共享层因此不需要判断当前是哪个操作系统。
 // 启动能力（方法、键盘范围、坐标空间）在安装时固定，运行时的系统权限和锁屏状态才由 helper 回复；
 // 两者分开，模型看到的清单不会因为一次查询失败而改变。
-/** Prepared platform executable, transport, platform-specific instructions and startup capabilities. */
+/** 平台已准备好的可执行文件、传输方式、平台专属说明和启动能力。 */
 export interface CuaBackend {
   helperPath: string
   createChannel: NativeChannelFactory
   /**
-   * Stop the provider's shared transport after every Agent and permission connection has closed.
-   * @returns Transport shutdown completion.
+   * 所有 Agent 连接和权限连接都关闭之后，停止提供方共享的传输。
+   * @returns 传输关闭完成的 Promise。
    */
   disposeNative?(): Promise<void>
   /**
-   * Select platform operation instructions for the exposed tool form.
-   * @param kind Raw cua calls or standalone cua_run_code programs.
-   * @param systemInput Whether explicit system input is available in this profile.
-   * @returns Instructions before shared capability guidance and configured limits are added.
+   * 为当前暴露的工具形式选择平台操作说明。
+   * @param kind 原始 cua 调用或独立的 cua_run_code 程序。
+   * @param systemInput 当前 profile 是否允许显式系统输入。
+   * @returns 添加共享能力说明和配置上限之前的说明文本。
    */
   getGuidance(kind: 'raw' | 'standalone', systemInput: boolean): string
   capabilities: CuaStartupCapabilities
-  /** Preserve discovery PIDs when getApp accepts a decimal PID as an exact process selector. */
+  /** getApp 接受十进制 PID 作为精确进程选择器时，发现结果保留 PID。 */
   acceptsPidSelector?: boolean
-  /** Opt in to connection-scoped getHeldInputs and releaseHeldInputs; omission preserves the provider's existing protocol. */
+  /** 启用连接内的 getHeldInputs 和 releaseHeldInputs；省略时保持提供方原有协议。 */
   heldInputState?: boolean
-  /** Registers a window read. The returned receipt handler sees the native reply only after Host decoding succeeds. */
+  /** 注册窗口读取。返回的回执处理函数只在 Host 成功解码原生回复后才被调用。 */
   windowRead?: (read: CuaWindowRead) => (reply: JsonValue) => void
   /**
-   * Build native permission parameters for the selected action and Client language.
-   * @param method Native permission action.
-   * @param permission System privilege selected by the user.
-   * @param locale Current Client language.
-   * @returns Parameters accepted by the provider's native implementation.
+   * 根据所选动作和 Client 语言构造原生权限参数。
+   * @param method 原生权限动作。
+   * @param permission 用户选择的系统权限。
+   * @param locale 当前 Client 语言。
+   * @returns 提供方原生实现接受的参数。
    */
   permissionParameters: (method: 'requestPermission' | 'openPermissionSettings', permission: CuaSystemPermission, locale: string) => Record<string, JsonValue>
 }
 
 /**
- * Install authorized CUA calls and Agent-owned native connections, and the `computer-use` skill while `offerSkill` is on.
- * @param ctx - Provider context with computer-use, subprocess, tools, prompt, and Agent services.
- * @param config - Validated resource limits, live application grants, and the skill switch.
- * @param backend - Platform-owned executable, connection factory, and instructions.
- * @returns The native connection configuration, for provider-owned connections beyond the Agent's.
+ * 安装受授权的 CUA 调用和归各个 Agent 所有的原生连接；开启 `offerSkill` 时还会注册 `computer-use` skill。
+ * @param ctx - 提供方上下文，需提供 computer-use、subprocess、tools、prompt 和 Agent 服务。
+ * @param config - 已校验的资源限制、当前生效的应用授权和 skill 开关。
+ * @param backend - 平台提供的可执行文件、连接工厂和操作说明。
+ * @returns 原生连接配置，供提供方在 Agent 连接之外创建自己的连接时复用。
  */
 export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend): NativeClientConfig {
   // 这是平台提供方调用的装配入口，不是 ui-cua 配置项。提供方负责准备 helper 和通信方式，
@@ -413,7 +413,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
       for (const result of [...results, ...releases]) if (result.status === 'rejected') errors.push(result.reason)
       if (errors.length > 0) ctx.logger.error(new AggregateError(errors, 'dsh-cua helper cleanup failed'))
     }
-    /** Announce one operation and submit it to the native client; listener failures are only logged. */
+    /** 宣告一次操作并提交给原生客户端；监听者出错时只记录日志。 */
     const submit = async (execution: Readonly<CuaExecution>, method: CuaOperation['method'], params: CuaOperation['params'],
       nativeParams: Record<string, JsonValue>, signal: AbortSignal, useSystemInput?: boolean): Promise<JsonValue> => {
       signal.throwIfAborted()
@@ -692,35 +692,35 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Available while the profile enables native Computer Use. */
+    /** 当前 profile 启用原生计算机操作时可用。 */
     cuaEnabled: true
-    /** Applied ui-cua preference for the active native provider. */
+    /** 当前生效的 ui-cua 输入偏好，供原生提供方使用。 */
     cuaInputPreference: {
       blocked: Volatile<boolean>
       entry: Context['fiber']['entry']
       onChange: (listener: () => void) => () => void
     }
-    /** ui-cua preference that stops window previews, and the plugins that display them. */
+    /** 控制是否停止窗口预览的 ui-cua 偏好，以及显示预览的插件。 */
     cuaPreviewPreference: {
       blocked: Volatile<boolean>
-      /** Observe a change of the preference. Returns the disposer removing the listener. */
+      /** 观察偏好变化。返回用于移除该监听者的释放函数。 */
       onChange: (listener: () => void) => () => void
-      /** Declare a loaded plugin that displays previews. Returns the disposer withdrawing the declaration. */
+      /** 声明一个已加载、会显示预览的插件。返回撤销声明的释放函数。 */
       register: () => () => void
-      /** Whether a loaded plugin displays previews. */
+      /** 当前是否有已加载的插件在显示预览。 */
       available: () => boolean
     }
-    /** ui-cua preference that switches operation animations to static reduced motion, and the plugins that display them. */
+    /** 将操作动画切换为静态减弱效果的 ui-cua 偏好，以及显示动画的插件。 */
     cuaAnimationPreference: {
       blocked: Volatile<boolean>
-      /** Observe a change of the preference. Returns the disposer removing the listener. */
+      /** 观察偏好变化。返回用于移除该监听者的释放函数。 */
       onChange: (listener: () => void) => () => void
-      /** Declare a loaded plugin that displays operation animations. Returns the disposer withdrawing the declaration. */
+      /** 声明一个已加载、会显示操作动画的插件。返回撤销声明的释放函数。 */
       register: () => () => void
-      /** Whether a loaded plugin displays operation animations. */
+      /** 当前是否有已加载的插件在显示操作动画。 */
       available: () => boolean
     }
-    /** Companion launch of the loaded platform provider; absent where its helper holds no grant worth sharing. */
+    /** 已加载平台提供方的伴随启动能力；helper 没有值得共享的权限时不提供。 */
     cuaCompanionLauncher: CuaCompanionLauncher
   }
 }
@@ -738,7 +738,7 @@ export interface Config {
   /** Switch the border and pointer animations that other plugins display for CUA operations to static reduced motion. */
   blockAnimations: Volatile<boolean>
 }
-/** Expose the switches through the standard profile configuration form. */
+/** 通过标准的 profile 配置表单暴露这些开关。 */
 export const Config = Schema.object({
   enabled: Schema.boolean().default(false).volatile(),
   blockSystemInput: Schema.boolean().default(true).volatile(),
@@ -747,10 +747,10 @@ export const Config = Schema.object({
 })
 
 /**
- * Publish the profile's preferences: the input policy reloads dependent native tool registrations when the form
- * changes it, while the preview and animation preferences reach plugins that display those effects.
- * @param ctx The ui-cua entry context.
- * @param config Validated profile settings.
+ * 发布 profile 的偏好：输入策略变化时重新加载依赖它的原生工具注册，
+ * 预览和动画偏好则传给负责显示这些效果的插件。
+ * @param ctx ui-cua 配置项的上下文。
+ * @param config 已校验的 profile 设置。
  */
 export function apply(ctx: Context, config: Config): void {
   // `ui-cua` 本身不启动 helper，也不注册工具。它只把四个开关变成其他插件可观察的偏好：

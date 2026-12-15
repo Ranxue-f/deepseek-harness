@@ -1,4 +1,4 @@
-/** JSON validation shared by model tool admission and the native object facade. */
+/** 模型工具准入与原生对象门面共用的 JSON 校验。 */
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 import type { ObjectJsonSchema } from '@deepseek-ai/dsh-tools'
@@ -21,7 +21,7 @@ const click = { ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).op
     .describe('Milliseconds between each mouse press and release; omitted for an ordinary click.') }
 const window = { ...app, windowId }
 const jsonValue = z.json()
-/** Provider-issued element reference from an accessibility observation. */
+/** 提供方在一次辅助功能观察中签发的元素引用。 */
 export const elementId = z.string().min(1)
   .describe('Opaque string defined by the platform provider, valid for at least the lifetime of one snapshot.')
 const snapshot = { ...app, windowId: windowId.optional(), snapshotId: z.string().min(1), elementId }
@@ -40,7 +40,7 @@ const imageBase64 = z.string().min(1).refine(value => Buffer.from(value, 'base64
   message: 'Expected canonical base64 image data',
 })
 
-/** Shared hover target variants. Providers may add options without replacing a target or its coordinate mode. */
+/** 共用的悬停目标形态。提供方可以追加选项，但不能替换目标本身或其坐标模式。 */
 export const MouseMoveTargets = [
   z.object(snapshot).strict(), z.object(absoluteCoordinate).strict(), z.object(relativeCoordinate).strict(),
 ] as const
@@ -103,13 +103,13 @@ function requestSchema<I extends z.ZodRawShape>(input: I) {
   ])
 }
 
-/** Portable operations for providers without explicit system-input selection. */
+/** 不支持显式系统输入选择的提供方可移植使用的操作。 */
 export const Request = requestSchema({})
 
-/** Operations for providers supporting explicit system mouse input and keyboard modifiers. */
+/** 支持显式系统鼠标输入和键盘修饰键的提供方使用的操作。 */
 export const SystemInputRequest = requestSchema(systemInputOption)
 
-/** Native resource fields supplied or completed by the Host before dispatch. */
+/** Host 在分派前提供或补全的原生资源字段。 */
 export const NativeResourceParameters = {
   getState: nativeTraversalLimits,
   drag: z.object({ durationMs: z.number().int().min(1).max(5000), steps: z.number().int().min(1).max(240) }).strict(),
@@ -118,7 +118,7 @@ export const NativeResourceParameters = {
   }).strict(),
   findApps: z.object({ maxAppMatches: z.number().int().min(1).max(1000) }).strict(),
 }
-/** Native permission, application-icon, and held-input operations; absent from model arguments. */
+/** 原生权限、应用图标和持有输入操作；不出现在模型参数中。 */
 export const NativeOnlyOperations = [
   operation('permissionStatus', {}),
   operation('applicationIcons', { paths: z.array(z.string().min(1)) }),
@@ -127,7 +127,7 @@ export const NativeOnlyOperations = [
   operation('getHeldInputs', {}), operation('releaseHeldInputs', {}),
 ] as const
 
-/** Application selection returned only after a successful app selection. */
+/** 只有成功选择应用后才返回的应用选择结果。 */
 export const AppResult = z.object({
   appHandle: z.string().min(1).transform(value => value as CuaAppHandle),
   name: z.string(), bundleId: z.string().optional(), running: z.boolean(),
@@ -138,23 +138,23 @@ const appProcess = z.discriminatedUnion('isRunning', [
   z.object({ isRunning: z.literal(false) }),
 ])
 const appIdentity = z.string().min(1).nullable()
-/** Native list records before application names and identifiers are normalized. */
+/** 在规范化应用名称和标识之前的原生列表记录。 */
 export const NativeAppsResult = z.array(z.intersection(z.union([
   appProcess,
   z.object({ isRunning: z.literal(true).default(true), pid: processId }),
 ]), z.object({
   id: z.string().min(1).optional(), identity: appIdentity, name: z.string(), bundleId: z.string().optional(),
 })))
-/** Application discovery records with opaque selectors distinguishing applications sharing an id. */
+/** 应用发现记录，用不透明选择器区分共享同一 id 的应用。 */
 export const AppsResult = z.array(z.intersection(appProcess, z.object({
   id: z.string().min(1), identity: appIdentity, displayName: z.string(),
 })))
-/** Current windows and their global native bounds. */
+/** 当前窗口及其原生全局边界。 */
 export const WindowsResult = z.array(z.object({
   windowId, appName: z.string(), title: z.string(), bounds,
   isOnScreen: z.boolean(), onCurrentSpace: z.boolean().nullable(),
 }))
-/** Observed state for the selected application or window. */
+/** 观察到的所选应用或窗口状态。 */
 export const StateResult = z.object({
   appHandle: z.string().min(1).transform(value => value as CuaAppHandle),
   windowId: windowId.nullable(),
@@ -162,26 +162,26 @@ export const StateResult = z.object({
   snapshotId: z.string().min(1).transform(value => value as CuaSnapshotId),
   tree: z.string(), windows: WindowsResult, truncated: z.boolean(), hasUnreadableElements: z.boolean().optional(),
 })
-/** Provider-defined action names for one element, including attribute-setting operations; an element may advertise none. */
+/** 提供方为一个元素定义的动作名称，包括设置属性的操作；元素可以不提供任何动作。 */
 export const ActionNamesResult = z.array(z.string())
-/** Validates CUA response fields and JSON values; native providers own the nested schema definitions. */
+/** 校验 CUA 回复字段和 JSON 值；嵌套 schema 由原生提供方定义。 */
 export const ActionSchemaResult = z.object({
   type: z.literal('object'),
   properties: z.object({ argument: z.record(z.string(), jsonValue) }).strict(),
   required: z.union([z.tuple([]), z.tuple([z.literal('argument')])]),
   additionalProperties: z.literal(false),
 }).strict().transform(schema => schema as ObjectJsonSchema)
-/** Original native PNG and platform window geometry before Host image preparation. */
+/** Host 处理图片之前的原始原生 PNG 和平台窗口几何信息。 */
 export const NativeScreenshotResult = z.object({
   mimeType: z.literal('image/png'), data: imageBase64, pixelWidth: pixelDimension, pixelHeight: pixelDimension, windowId,
   bounds: bounds.extend({ width: z.number().positive(), height: z.number().positive() }),
   coordinateSpace: z.enum(['window-points', 'window-pixels']),
 })
-/** Encoded model-request image; default input coordinates use these pixel dimensions. */
+/** 编码后的模型请求图片；默认输入坐标使用这些像素尺寸。 */
 export const ScreenshotResult = NativeScreenshotResult.extend({
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']), coordinateSpace: z.literal('screenshot-pixels'),
 })
-/** Permissions are reported without opening system permission dialogs. */
+/** 报告权限状态时不弹出系统权限对话框。 */
 export const CapabilitiesResult = z.object({
   platform: z.string(), permissions: z.object({ accessibility: z.boolean(), screenRecording: z.boolean() }),
   /** Whether the provider supports application-level accessibility observations. */

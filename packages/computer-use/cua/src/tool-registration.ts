@@ -1,4 +1,4 @@
-/** Agent-scoped raw CUA and persistent program tool registrations. */
+/** 按 Agent 注册原始 CUA 工具和持久程序工具。 */
 import { extname } from 'node:path'
 import type { Context, Fiber } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -19,49 +19,48 @@ const programDescription = 'Run a TypeScript program to observe and operate desk
   + 'Call other session tools directly outside cua_run_code. '
   + 'Use inspect(...values) to display selected text and images.'
 
-/** Host control over the dedicated `cua_run_code` environments; registered as `ctx.cuaPrograms`. */
+/** Host 对专用 `cua_run_code` 环境的控制接口，注册为 `ctx.cuaPrograms`。 */
 export interface CuaPrograms {
   /**
-   * Release one Agent's retained program environment with the dedicated runtime's owner release. The program
-   * process exits, a program of that Agent that is still running fails as aborted, and the next `cua_run_code`
-   * call starts a fresh process that re-creates the `cua` global. The Agent, its application grants and native
-   * connection, and the desktop applications themselves are unaffected. Held input is released. The runtime rejects that Agent's
-   * programs until the release settles, so the caller holds them back; after a failed release it rejects them
-   * until a later release succeeds. Resolves when no environment exists.
-   * @param agent - Agent whose `cua_run_code` state owner is released.
-   * @returns Completion after the process has exited, its output has drained, and held-input cleanup has settled.
-   * @throws When environment or input cleanup fails, reporting both causes if both fail.
+   * 通过专用运行时的所有者释放，释放某个 Agent 保留的程序环境。该 Agent 的程序进程退出，
+   * 仍在运行的程序以中止失败，下一次 `cua_run_code` 会启动新进程并重新创建 `cua` 全局对象。
+   * Agent 本身、应用授权、原生连接和桌面应用不受影响；按住中的输入会被释放。
+   * 运行时在释放完成前拒绝该 Agent 的程序，调用方应先把它们挡住；释放失败则继续拒绝，
+   * 直到之后某次释放成功。没有环境时直接完成。
+   * @param agent - 要释放其 `cua_run_code` 状态所有者的 Agent。
+   * @returns 进程退出、输出排空且持有输入清理结束后完成。
+   * @throws 环境或输入清理失败时抛出；两者都失败会同时报告两个原因。
    */
   release(agent: Agent): Promise<void>
   /**
-   * Release the Agent's tracked input while retaining its program variables and application grants.
-   * Providers without held-input state support retain their existing cancellation behavior.
-   * @param agent - Owner of the input to release.
-   * @returns Completion after native acknowledgement, or rejection when cleanup is unconfirmed.
+   * 释放该 Agent 跟踪的输入，同时保留程序变量和应用授权。
+   * 不支持持有输入状态的提供方保持原有取消行为。
+   * @param agent - 需要释放其输入的所有者。
+   * @returns 原生确认后完成；清理未获确认时拒绝。
    */
   releaseInputs(agent: Agent): Promise<void>
   /**
-   * Request-image target the provider delivered for a stored screenshot when `screenshotTarget` is configured.
-   * A host that forwards screenshots outside a model request reads the same request version with it, so the
-   * image a caller sees matches the coordinate space the provider mapped.
-   * @param image - Durable screenshot attachment from a `cua` result.
-   * @returns The fixed target, or undefined when the Agent's model route selects the delivered version.
+   * 配置了 `screenshotTarget` 时，返回提供方为某张已存储截图交付的请求图片目标。
+   * 在模型请求之外转发截图的 Host 通过它读取同一个请求版本，
+   * 使调用方看到的图片与提供方映射的坐标空间一致。
+   * @param image - `cua` 结果中的持久截图附件。
+   * @returns 固定的目标；由 Agent 的模型路由选择交付版本时返回 undefined。
    */
   screenshotRequestTarget(image: ImageAttachmentRef): ImageRequestTarget | undefined
 }
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Present while the CUA provider owns a dedicated program runtime. */
+    /** CUA 提供方拥有专用程序运行时期间可用。 */
     cuaPrograms: CuaPrograms
   }
 }
 
 /**
- * Project a configured screenshot target onto one stored image.
- * @param configured - Validated `screenshotTarget`.
- * @param image - Durable normalized screenshot.
- * @returns Maximum screenshot dimensions, with the configured byte value as both the hard limit and the soft target.
+ * 把配置的截图目标应用到一张已存储的图片上。
+ * @param configured - 已校验的 `screenshotTarget`。
+ * @param image - 持久化的规范化截图。
+ * @returns 截图的最大尺寸；配置的字节数同时作为硬上限和目标大小。
  */
 export function fixedScreenshotTarget(configured: CuaScreenshotTargetConfig, image: ImageAttachmentRef): ImageRequestTarget {
   return {
@@ -71,15 +70,15 @@ export function fixedScreenshotTarget(configured: CuaScreenshotTargetConfig, ima
 }
 
 /**
- * Register raw CUA for Agents on the configured preset and a persistent program tool for every other Agent,
- * including Agents without a preset and compositions without a preset registry.
- * @param ctx Provider context owning native calls and registrations.
- * @param config Validated preset selection and dedicated runtime bounds.
- * @param tool Internal native tool; Agents off the configured preset can reach it only through the program.
- * @param guidance Raw-tool operation instructions for the configured preset.
- * @param programGuidance Operation instructions available inside cua_run_code.
- * @param releaseInputs Release tracked input on cancellation or environment reset.
- * @returns Exact registration disposer, draining programs before native resources can close.
+ * 为配置的 preset 中的 Agent 注册原始 CUA 工具，为其他所有 Agent 注册持久程序工具，
+ * 包括没有 preset 的 Agent 和没有 preset 注册表的组合。
+ * @param ctx 拥有原生调用和注册的提供方上下文。
+ * @param config 已校验的 preset 选择和专用运行时限制。
+ * @param tool 内部原生工具；不在配置 preset 中的 Agent 只能通过程序访问它。
+ * @param guidance 配置 preset 的原始工具操作说明。
+ * @param programGuidance 在 cua_run_code 内部可用的操作说明。
+ * @param releaseInputs 在取消或重置环境时释放跟踪的输入。
+ * @returns 精确的注册释放函数，会在原生资源关闭前先排空程序。
  */
 export function installCuaTools(
   ctx: Context, config: CuaConfig, tool: ToolDefinition, guidance: string, programGuidance: string,

@@ -1,4 +1,4 @@
-/** Session approval for explicit system input, shared by capable CUA providers. */
+/** 显式系统输入的会话级批准，由支持该能力的 CUA 提供方共用。 */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { UserQuestionError } from '@deepseek-ai/dsh-user-questions'
@@ -6,17 +6,17 @@ import { NativeError } from './native-client.ts'
 import { sessionApplicationAccessDisplay } from './locales.ts'
 import { systemInputControlPrompt } from './system-input-locales.ts'
 
-/** Access is scoped to the live Session and never grants application access. */
+/** 授权只作用于当前活动 Session，并且从不授予应用访问权。 */
 export class SystemInputControl {
   private readonly decisions = new WeakMap<Agent, boolean | 'asking'>()
 
   constructor(private readonly ctx: Context, private readonly requireApproval: boolean) {}
 
   /**
-   * Select the per-call route and any approval required before dispatch.
-   * @param agent Agent owning the live Session.
-   * @param requested Whether the caller explicitly requested system input.
-   * @returns Native pointer mode and an optional preparation that must succeed before input.
+   * 为本次调用选择输入路径，以及发送前所需的批准。
+   * @param agent 拥有当前活动 Session 的 Agent。
+   * @param requested 调用方是否显式请求系统输入。
+   * @returns 原生指针模式，以及可选的前置准备步骤；该步骤必须先成功。
    */
   resolve(agent: Agent, requested: boolean): { useSystemInput: boolean; prepare?: (signal: AbortSignal) => Promise<void> } {
     if (!requested) return { useSystemInput: false }

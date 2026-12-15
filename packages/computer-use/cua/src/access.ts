@@ -1,4 +1,4 @@
-/** Browser controls for the provider's application decisions and native permission work. */
+/** 供浏览器操作提供方应用授权决定和原生权限工作的控制接口。 */
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -55,12 +55,12 @@ const systemPermissions = z.discriminatedUnion('platform', [z.object({
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Native permission controls and executor-owned application consent. */
+    /** 原生权限控制，以及执行器持有的应用授权。 */
     cuaAccess: CuaAccess
   }
 }
 
-/** Browser controls for provider-owned native permission and application decisions. */
+/** 供浏览器操作提供方自有原生权限与应用授权决定的控制接口。 */
 export class CuaAccess extends TypertRemoteService {
   private readonly lifetime = new AbortController()
   private readonly trackedApps = new Map<SessionId, readonly TrackedSessionApp[]>()
@@ -69,12 +69,12 @@ export class CuaAccess extends TypertRemoteService {
   private appStatusTimer: ReturnType<typeof setTimeout> | undefined
 
   /**
-   * @param ctx Provider context.
-   * @param policy Application decision owner.
-   * @param control Serialized native permission dispatch.
-   * @param permissionParameters Provider-owned native parameters for the selected action and Client language.
-   * @param systemInputBlocked Current profile setting when the provider supports explicit system input.
-   * @param systemInputEntry Entry owning the applied input policy.
+   * @param ctx 提供方上下文。
+   * @param policy 应用授权决定的持有者。
+   * @param control 串行执行的原生权限分派。
+   * @param permissionParameters 提供方为所选动作和 Client 语言准备的原生参数。
+   * @param systemInputBlocked 提供方支持显式系统输入时的当前 profile 设置。
+   * @param systemInputEntry 拥有当前生效输入策略的配置条目。
    */
   constructor(ctx: Context, private readonly policy: ApplicationAccess,
     private readonly control: Control, private readonly permissionParameters: ControlOptions['permissionParameters'],
@@ -82,7 +82,7 @@ export class CuaAccess extends TypertRemoteService {
     private readonly systemInputEntry?: Context['fiber']['entry']) {
     super(ctx, 'cuaAccess')
     ctx.on('cua/operation-submit', ({ sessionId, method, target }) => {
-      // Explicit window operations and launchApp confirm active application permission and count as app activity.
+      // 指定窗口的操作和 launchApp 会确认应用仍然获准使用，并计入应用活动。
       if (target === undefined || (target.windowId === undefined && method !== 'launchApp')) return
       const agent = ctx.agents.get(sessionId)
       if (agent === undefined) return
@@ -234,15 +234,15 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Read current saved decisions without waiting for native discovery, system checks, or icons.
-   * @returns Current grants, refusals, and durable-storage availability.
+   * 读取当前已保存的决定，不等待原生发现、系统检查或图标。
+   * @returns 当前授权、拒绝以及持久存储是否可用。
    */
   @Remote
   applications(): Promise<CuaApplicationState> { return this.policy.status() }
 
   /**
-   * Inspect system privileges independently of application decisions and icons.
-   * @returns Platform-tagged access observations and native process metadata.
+   * 独立于应用授权和图标检查系统权限。
+   * @returns 带平台标识的权限观察结果和原生进程元数据。
    */
   @Remote
   async systemStatus(): Promise<CuaSystemPermissionState> {
@@ -250,8 +250,8 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Load presentation icons separately from application decisions.
-   * @returns Optional native PNG icons keyed by saved icon target or executable path; applications without either are skipped.
+   * 单独加载展示用图标，不与应用授权决定绑定。
+   * @returns 可选的 PNG 图标，以保存的图标目标或可执行文件路径为键；两者都没有的应用会被跳过。
    */
   @Remote
   async applicationIcons(): Promise<Record<string, string>> {
@@ -262,10 +262,10 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Request the selected system privilege through the native provider.
-   * @param permission macOS privilege to request.
-   * @param locale Current Client language for provider-owned permission UI.
-   * @returns Current permission observations; requesting does not establish consent.
+   * 通过原生提供方请求选定的系统权限。
+   * @param permission 要请求的 macOS 权限。
+   * @param locale 当前 Client 语言，供提供方自己的权限界面使用。
+   * @returns 当前权限观察结果；发起请求不代表用户已经同意。
    */
   @Remote
   async requestPermission(permission: CuaSystemPermission, locale: string): Promise<CuaSystemPermissionState> {
@@ -274,10 +274,10 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Open the macOS privacy pane selected by the user.
-   * @param permission Corresponding system privilege.
-   * @param locale Current Client language for provider-owned recovery instructions.
-   * @returns Completion after macOS accepted the open request.
+   * 打开用户选择的 macOS 隐私设置面板。
+   * @param permission 对应的系统权限。
+   * @param locale 当前 Client 语言，供提供方给出恢复步骤。
+   * @returns macOS 接受打开请求后完成。
    */
   @Remote
   async openSettings(permission: CuaSystemPermission, locale: string): Promise<void> {
@@ -286,18 +286,18 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Remove saved always-allow consent so future sessions ask again without interrupting active sessions.
-   * @param id Application identity displayed on the permission page.
-   * @returns Completion after the saved decision is removed.
+   * 移除已保存的“始终允许”，让之后的会话重新询问，同时不打断活动会话。
+   * @param id 权限页显示的应用身份。
+   * @returns 保存的决定移除后完成。
    */
   @Remote
   revoke(id: CuaApplicationId): Promise<void> { return this.policy.revoke(id) }
 
   /**
-   * Load the icon of an application in this Session's panel. Without a live row, use the Session's saved decision.
-   * @param sessionId - Session whose application icon to read.
-   * @param id - Application whose icon to load.
-   * @returns Native PNG data URL, or null when the application has no target or the target has no icon.
+   * 加载会话面板中某个应用的图标；没有实时记录时使用该 Session 保存的决定。
+   * @param sessionId - 要读取应用图标的 Session。
+   * @param id - 要加载图标的应用。
+   * @returns 原生 PNG 的 data URL；应用没有图标目标或目标没有图标时返回 null。
    */
   @Remote
   async sessionAppIcon(sessionId: SessionId, id: CuaApplicationId): Promise<string | null> {
@@ -309,13 +309,12 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Stream the applications a live Session operated on through Computer Use window or `launchApp` operations. Yields
-   * the current list immediately and a replacement whenever a qualifying operation, turn start/end, handle change, or
-   * Agent disposal changes it; entries are kept in memory only and do not persist across Agent disposal or Host
-   * restarts.
-   * @param sessionId - Session whose live applications to watch.
-   * @param signal - Stream lifetime.
-   * @returns Complete live application list on each change.
+   * 流式返回活动 Session 通过 Computer Use 窗口操作或 `launchApp` 操作过的应用。
+   * 先立即给出现有列表；之后符合条件的操作、回合开始/结束、句柄变化或 Agent 销毁都会触发替换。
+   * 记录只保存在内存中，不跨 Agent 销毁或 Host 重启保留。
+   * @param sessionId - 要观察其实时应用的 Session。
+   * @param signal - 流的生命周期。
+   * @returns 每次变化后的完整实时应用列表。
    */
   @Remote({ mode: 'stream' })
   async *sessionApps(sessionId: SessionId, signal: AbortSignal): AsyncIterable<readonly CuaSessionApp[]> {
@@ -345,19 +344,19 @@ export class CuaAccess extends TypertRemoteService {
   }
 
   /**
-   * Remove saved always-deny decisions and legacy session refusals so future selections ask again without interrupting active sessions.
-   * @param id Refused application displayed on the permission page.
-   * @returns Completion after clearing saved denials; no permission is granted and no action is replayed.
+   * 移除已保存的“始终拒绝”和旧版会话拒绝，让之后的再次选择重新询问，同时不打断活动会话。
+   * @param id 权限页上被拒绝的应用。
+   * @returns 清除保存的拒绝后完成；不会授予权限，也不会重放任何操作。
    */
   @Remote
   async retryApproval(id: CuaApplicationId): Promise<void> { await this.policy.retryApproval(id) }
 }
 
 /**
- * Install human-facing controls while keeping executor capabilities private to the provider.
- * @param ctx Provider context that owns decisions and operation lifetimes.
- * @param options Native transport and profile persistence.
- * @returns Consent selection, guarded dispatch, selected-application lookup, and task cleanup capabilities.
+ * 安装面向用户的控制接口，同时把执行器能力保留在提供方内部。
+ * @param ctx 持有授权决定和操作生命周期的提供方上下文。
+ * @param options 原生传输与 profile 持久化配置。
+ * @returns 授权选择、带保护的执行、所选应用查询和任务清理能力。
  */
 export function installCuaAccess(ctx: Context, options: ControlOptions): Pick<ApplicationAccess, 'select' | 'run' | 'readCached' | 'selectedApplication' | 'forget' | 'dispose'> {
   const policy = new ApplicationAccess(ctx, options)

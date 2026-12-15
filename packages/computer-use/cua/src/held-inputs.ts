@@ -1,4 +1,4 @@
-/** Native-owned held input, program-end reminders, and failure/cancellation cleanup. */
+/** 原生侧持有中的输入、程序结束提醒，以及失败和取消时的清理。 */
 import type { Context } from '@deepseek-ai/cordis'
 import { emitAgentEvent, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -80,21 +80,21 @@ class InputOwner {
   }
 }
 
-/** One provider's held input owners; the helper remains the authority for which inputs are pressed. */
+/** 一个提供方内各持有输入的所有者；哪些键鼠仍被按住始终以 helper 为准。 */
 export class CuaHeldInputs {
   private readonly owners = new WeakMap<Agent, InputOwner>()
-  // Post-execute policy may fail after a newer owner has acquired input for the same Agent.
+  // 后置策略失败时，同一 Agent 可能已经取得了新的所有者，所以按本次执行而非 Agent 记录。
   private readonly programOwners = new WeakMap<ToolExecution, InputOwner>()
   private readonly failures = new WeakMap<Agent, unknown>()
   private readonly turnSignals = new Map<Agent, { signal: AbortSignal; remove: () => void }>()
 
-  /** @param ctx - Provider scope owning input observers and program middleware. */
+  /** @param ctx - 拥有输入观察者和程序中间件的提供方作用域。 */
   constructor(private readonly ctx: Context) {}
 
   /**
-   * Wait for cleanup and obtain an owner for a new operation.
-   * @param agent - Agent issuing a CUA operation.
-   * @returns Ownership and cancellation shared by its held inputs.
+   * 等待上一次清理完成，再为新操作取得一个所有者。
+   * @param agent - 发起 CUA 操作的 Agent。
+   * @returns 该操作的持有输入共用的所有权与取消信号。
    */
   async ready(agent: Agent): Promise<InputOwner> {
     const previous = this.owners.get(agent)
@@ -128,9 +128,9 @@ export class CuaHeldInputs {
   }
 
   /**
-   * Stop owned dispatch and release held input with an independent bounded native request.
-   * @param agent - Agent whose input must be released.
-   * @returns Completion after native acknowledgement, or rejection if cleanup is unconfirmed.
+   * 停止该所有者发起的操作，并用一次独立且有界的原生请求释放持有中的输入。
+   * @param agent - 需要释放输入的 Agent。
+   * @returns 原生确认后完成；清理未获确认时拒绝。
    */
   async release(agent: Agent): Promise<void> { await this.owners.get(agent)?.close() }
 
@@ -140,8 +140,8 @@ export class CuaHeldInputs {
   }
 
   /**
-   * Observe program outcomes and cancellation while retaining native cleanup dependencies.
-   * @returns Exact disposers retained until programs and native connections have drained.
+   * 观察程序结果与取消，同时保留原生清理所依赖的注册。
+   * @returns 精确的释放函数，直到程序和原生连接都排空后才释放。
    */
   *install(): Generator<() => void> {
     const ctx = this.ctx
@@ -206,7 +206,7 @@ export class CuaHeldInputs {
       return next()
     })
     yield ctx.on('agent/inbox/inserted', ({ agent, message }) => {
-      // This live notification runs after append publication, so removal can safely write its own event.
+      // 这条实时通知在追加内容发布之后才运行，因此删除时可以安全地再写一条事件。
       if (message.source.kind === 'cua-held-inputs' && this.owners.get(agent)?.closing) agent.inbox.remove(message.id)
     }, { prepend: true })
     yield ctx.on('session/event', (session, event) => {
